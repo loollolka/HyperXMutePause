@@ -1,16 +1,21 @@
 """HyperX Cloud III Wireless: кнопка мута микрофона ставит плеер на паузу.
 
-Микрофон выключили  -> если что-то играет, ставим на паузу.
-Микрофон включили   -> если паузу поставили мы, продолжаем воспроизведение.
+Каждое нажатие кнопки мута (и когда микрофон выключается, и когда включается)
+ставит на паузу всё, что сейчас играет. Сам скрипт никогда ничего не запускает:
+продолжить воспроизведение можно только в самом плеере.
 
-Работает с любым плеером, который Windows показывает во всплывающей панели
-медиа (Spotify, YouTube в браузере, Яндекс Музыка, VLC и т.д.).
+Почему нет автопродолжения: при автовыключении наушники присылают тот же сигнал,
+что и кнопка («микрофон включён»), и автопродолжение включало видео само.
+
+Работает с любым плеером, который Windows показывает в панели медиа
+(YouTube и другие сайты в браузере, Spotify, Яндекс Музыка и т.д.).
 
 Запуск без окна:  pythonw hyperx_mute_pause.py
 Запуск с логом:   python  hyperx_mute_pause.py
 """
 import asyncio
 import logging
+import logging.handlers
 import sys
 import time
 from pathlib import Path
@@ -24,56 +29,43 @@ from winrt.windows.media.control import (
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlaybackStatus,
 )
 
-# --- настройки ---------------------------------------------------------------
-RESUME_ON_UNMUTE = True  # False: включение микрофона ничего не делает
-# -----------------------------------------------------------------------------
-
 VID, PID = 0x03F0, 0x05B7  # HyperX Cloud III Wireless (USB-приёмник)
 VENDOR_USAGE_PAGE = 0xFF13  # служебный канал HyperX, по нему приходит мут
-MUTE_REPORT = (0x66, 0x0A)  # 66 0A <1 = мут, 0 = микрофон включён> ...
+MUTE_REPORT = (0x66, 0x0A)  # 66 0A <1 = микрофон выключен, 0 = включён> ...
+# PLAYING: играет; CHANGING: переключается или грузится (например, следующее видео)
+PAUSABLE = {PlaybackStatus.PLAYING, PlaybackStatus.CHANGING}
+PLAYER_TIMEOUT_S = 5  # зависший плеер не должен блокировать кнопку
 
 LOG_FILE = Path(__file__).with_suffix(".log")
-handlers = [logging.FileHandler(LOG_FILE, encoding="utf-8")]
+handlers: list[logging.Handler] = [
+    logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=1_000_000, backupCount=1, encoding="utf-8")
+]
 if sys.stdout is not None:  # под pythonw консоли нет
     handlers.append(logging.StreamHandler(sys.stdout))
 logging.basicConfig(level=logging.INFO, handlers=handlers,
                     format="%(asctime)s  %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 log = logging.getLogger()
 
-paused_app_id: str | None = None  # какой плеер поставили на паузу мы
+
+def hex_bytes(data: list[int], n: int = 8) -> str:
+    return " ".join(f"{b:02X}" for b in data[:n])
 
 
-async def on_mute() -> None:
-    global paused_app_id
+async def pause_everything() -> str:
+    """Ставит на паузу все плееры, которые сейчас играют. Ничего не запускает."""
     manager = await SessionManager.request_async()
-    session = manager.get_current_session()
-    if session is None:
-        log.info("мут: плеер не найден")
-        return
-    app = session.source_app_user_model_id
-    if session.get_playback_info().playback_status != PlaybackStatus.PLAYING:
-        log.info("мут: %s и так не играет", app)
-        return
-    if await session.try_pause_async():
-        paused_app_id = app
-        log.info("мут: пауза в %s", app)
-    else:
-        log.info("мут: %s не дал поставить паузу", app)
-
-
-async def on_unmute() -> None:
-    global paused_app_id
-    app, paused_app_id = paused_app_id, None
-    if not RESUME_ON_UNMUTE or app is None:
-        log.info("микрофон включён")
-        return
-    manager = await SessionManager.request_async()
+    paused, idle = [], []
     for session in manager.get_sessions():
-        if session.source_app_user_model_id == app:
-            ok = await session.try_play_async()
-            log.info("микрофон включён: %s %s", "продолжаю" if ok else "не смог продолжить", app)
-            return
-    log.info("микрофон включён: %s уже закрыт", app)
+        app = session.source_app_user_model_id
+        status = session.get_playback_info().playback_status
+        if status in PAUSABLE:
+            ok = await session.try_pause_async()
+            paused.append(app if ok else f"{app} (не дал поставить паузу)")
+        else:
+            idle.append(f"{app}: {getattr(status, 'name', status)}")
+    if paused:
+        return "пауза в " + ", ".join(paused)
+    return "ничего не играет" + (f" ({', '.join(idle)})" if idle else "")
 
 
 def open_headset() -> hid.device | None:
@@ -85,8 +77,26 @@ def open_headset() -> hid.device | None:
     return None
 
 
+def handle_report(data: list[int]) -> None:
+    raw = hex_bytes(data)
+    if len(data) < 3 or tuple(data[:2]) != MUTE_REPORT:
+        # всё остальное только записываем: так видно, что присылают наушники
+        # при включении, выключении и т.п.
+        log.info("другой сигнал [%s]", raw)
+        return
+    mic = "микрофон выкл" if data[2] else "микрофон вкл"
+    try:
+        result = asyncio.run(asyncio.wait_for(pause_everything(), PLAYER_TIMEOUT_S))
+    except TimeoutError:
+        result = f"плеер не ответил за {PLAYER_TIMEOUT_S} с"
+    except Exception:  # ошибка плеера не должна ронять скрипт
+        log.exception("кнопка [%s] %s: ошибка управления плеером", raw, mic)
+        return
+    log.info("кнопка [%s] %s: %s", raw, mic, result)
+
+
 def main() -> None:
-    log.info("запущен, жду кнопку мута HyperX Cloud III Wireless")
+    log.info("запущен, жду кнопку мута HyperX Cloud III Wireless (режим: только пауза)")
     while True:
         dev = None
         try:
@@ -97,11 +107,8 @@ def main() -> None:
             log.info("приёмник наушников найден")
             while True:
                 data = dev.read(64, timeout_ms=1000)
-                if len(data) >= 3 and tuple(data[:2]) == MUTE_REPORT:
-                    try:
-                        asyncio.run(on_mute() if data[2] else on_unmute())
-                    except Exception:  # ошибка плеера не должна ронять скрипт
-                        log.exception("ошибка управления плеером")
+                if data:
+                    handle_report(data)
         except KeyboardInterrupt:
             raise
         except OSError as e:
