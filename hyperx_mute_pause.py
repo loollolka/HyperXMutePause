@@ -100,17 +100,33 @@ def main() -> None:
                 if len(data) >= 3 and tuple(data[:2]) == MUTE_REPORT:
                     try:
                         asyncio.run(on_mute() if data[2] else on_unmute())
-                    except Exception as e:  # ошибка плеера не должна ронять скрипт
-                        log.info("ошибка управления плеером: %r", e)
+                    except Exception:  # ошибка плеера не должна ронять скрипт
+                        log.exception("ошибка управления плеером")
+        except KeyboardInterrupt:
+            raise
         except OSError as e:
             log.info("связь с приёмником потеряна (%s), переподключаюсь", e)
             time.sleep(2)
+        except Exception:
+            # любая другая ошибка (например, приёмник вынули посреди чтения) не должна
+            # останавливать скрипт: пишем её в журнал и переподключаемся
+            log.exception("неожиданная ошибка, переподключаюсь")
+            time.sleep(2)
         finally:
             if dev is not None:
-                dev.close()
+                try:
+                    dev.close()
+                except Exception:
+                    pass
+
+
+def log_fatal(exc_type, exc, tb) -> None:
+    """Под pythonw консоли нет: без этого текст падения теряется."""
+    log.critical("скрипт упал", exc_info=(exc_type, exc, tb))
 
 
 if __name__ == "__main__":
+    sys.excepthook = log_fatal
     try:
         main()
     except KeyboardInterrupt:
