@@ -26,24 +26,23 @@ USB-приёмник наушников (`VID 03F0`, `PID 05B7`) при нажа
 
 ## Установка
 
-Нужен Python 3.14 для Windows.
+1. Установите **Python 3.14** с https://www.python.org/downloads/. В первом окне установщика
+   отметьте галочку **«Add python.exe to PATH»**, потом «Install Now».
+2. Скачайте программу: на странице репозитория нажмите зелёную кнопку **Code → Download ZIP**
+   и распакуйте архив в постоянную папку (например, `C:\Программы\HyperXMutePause`).
+3. Дважды щёлкните **`Установить.bat`** в этой папке. Он поставит библиотеки в папку `lib`, спросит,
+   запускать ли программу при входе в Windows, и запустит её. Окна у программы нет, она работает в фоне.
+
+Отключить автозапуск — в PowerShell: `Unregister-ScheduledTask -TaskName 'HyperX Mute Pause'`.
+
+### Вручную
 
 ```powershell
 pip install --target lib -r requirements.txt
 pythonw hyperx_mute_pause.py
 ```
 
-Автозапуск при входе в Windows (Планировщик заданий):
-
-```powershell
-$d = (Get-Location).Path
-$action = New-ScheduledTaskAction -Execute (Get-Command pythonw).Source -Argument "`"$d\hyperx_mute_pause.py`"" -WorkingDirectory $d
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName 'HyperX Mute Pause' -Action $action -Trigger $trigger -Settings $settings
-```
-
-Отключить: `Unregister-ScheduledTask -TaskName 'HyperX Mute Pause'`.
+Автозапуск при входе в Windows (Планировщик заданий): `powershell -ExecutionPolicy Bypass -File autostart.ps1`.
 
 ## Настройки
 
