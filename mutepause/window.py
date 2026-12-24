@@ -532,9 +532,23 @@ class Window:
     def show(self) -> None:
         self.app.window_shown()
         self.refresh()
-        user32.ShowWindow(self.hwnd, SW_SHOWNORMAL)
+        if user32.IsWindowVisible(self.hwnd):
+            user32.ShowWindow(self.hwnd, SW_SHOWNORMAL)  # it may be minimized
+        else:
+            self.appear(SW_SHOWNORMAL)
         user32.SetForegroundWindow(self.hwnd)
-        user32.UpdateWindow(self.hwnd)
+
+    def appear(self, how: int) -> None:
+        """Shows the hidden window only when all of it is painted, so that no half-empty window flashes up."""
+        cloak = ctypes.c_int(1)
+        dwmapi.DwmSetWindowAttribute(self.hwnd, 13, byref(cloak), 4)
+        try:
+            user32.ShowWindow(self.hwnd, how)
+            user32.RedrawWindow(self.hwnd, None, None, 0x0181)  # everything, with the children, right now
+            dwmapi.DwmFlush()  # until Windows has it all
+        finally:
+            cloak.value = 0
+            dwmapi.DwmSetWindowAttribute(self.hwnd, 13, byref(cloak), 4)
 
     def post_changed(self) -> None:
         """Called from the other thread."""

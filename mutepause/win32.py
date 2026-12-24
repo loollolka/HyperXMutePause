@@ -66,6 +66,7 @@ for _dll, _functions in {
         "FillRect": (c_int, w.HDC, POINTER(w.RECT), w.HBRUSH),
         "FindWindowW": (w.HWND, w.LPCWSTR, w.LPCWSTR),
         "GetClientRect": (w.BOOL, w.HWND, POINTER(w.RECT)),
+        "ClientToScreen": (w.BOOL, w.HWND, POINTER(w.POINT)),
         "GetCursorPos": (w.BOOL, POINTER(w.POINT)),
         "GetDC": (w.HDC, w.HWND),
         "GetDpiForSystem": (w.UINT,),
@@ -128,6 +129,7 @@ for _dll, _functions in {
     },
     dwmapi: {
         "DwmSetWindowAttribute": (ctypes.c_long, w.HWND, w.DWORD, c_void_p, w.DWORD),
+        "DwmFlush": (ctypes.c_long,),
     },
 }.items():
     for _name, (_result, *_arguments) in _functions.items():

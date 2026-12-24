@@ -63,13 +63,20 @@ def settle(seconds: float = 0.15) -> None:
 
 
 def save(window: Window, path: Path) -> None:
-    whole, seen = w.RECT(), w.RECT()
+    whole, seen, inside, corner = w.RECT(), w.RECT(), w.RECT(), w.POINT()
     user32.GetWindowRect(window.hwnd, byref(whole))
     dwmapi.DwmGetWindowAttribute(w.HWND(window.hwnd), 9, byref(seen), ctypes.sizeof(seen))  # without the invisible border
     seen = w.RECT(seen.left + 1, seen.top + 1, seen.right - 1, seen.bottom - 1)  # and without the line around it
     screen = user32.GetDC(None)
     with Buffer(screen, whole.right - whole.left, whole.bottom - whole.top, copy=False) as all_of_it:
         user32.PrintWindow(window.hwnd, all_of_it.dc, 2)  # PW_RENDERFULLCONTENT: with the title bar
+        # It also makes the window paint itself again and can catch it half done, so the inside comes from the window
+        user32.RedrawWindow(window.hwnd, None, None, 0x0181)
+        user32.GetClientRect(window.hwnd, byref(inside))
+        user32.ClientToScreen(window.hwnd, byref(corner))
+        own = user32.GetDC(window.hwnd)
+        gdi32.BitBlt(all_of_it.dc, corner.x - whole.left, corner.y - whole.top, inside.right, inside.bottom, own, 0, 0, 0x00CC0020)
+        user32.ReleaseDC(window.hwnd, own)
         width, height = seen.right - seen.left, seen.bottom - seen.top
         with Buffer(screen, width, height, copy=False) as part:
             gdi32.BitBlt(part.dc, 0, 0, width, height, all_of_it.dc, seen.left - whole.left, seen.top - whole.top, 0x00CC0020)
@@ -88,7 +95,7 @@ def make(folder: Path, only: str = "") -> None:
             user32.ShowWindow(window.hwnd, SW_HIDE)
             window.set_theme()
             window.refresh()
-            user32.ShowWindow(window.hwnd, SW_SHOWNOACTIVATE)
+            window.appear(SW_SHOWNOACTIVATE)
             settle()
             save(window, folder / code / f"{name}.png")
     window.close()
