@@ -37,8 +37,14 @@ def describe(state) -> Page:
         tip = [note_title]
     return Page(title, dot, status, microphone,
                 f"{state.press.at:%H:%M:%S}" if state.press else "",
-                press_text(state.press) if state.press else T("Ещё не было", "None yet"),
+                press_text(state.press) if state.press else _no_press(state),
                 note_title, note, note_button, "\n".join([NAME, *tip])[:127])
+
+
+def _no_press(state) -> str:
+    if state.connected and not state.old_running:
+        return T("Ещё не было, можно нажать и проверить", "None yet, try the mute button")
+    return T("Ещё не было", "None yet")
 
 
 def _headset(state) -> tuple[str, str, str]:

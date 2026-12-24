@@ -116,7 +116,16 @@ class Worker(threading.Thread):
         self.wake.wait(longest)
         self.wake.clear()
 
+    def look_at_players(self) -> None:
+        try:
+            players = ", ".join(self.media.look()) or T("нет", "none")
+            self.log(T(f"плееры сейчас: {players}", f"players now: {players}"))
+        except Exception:
+            self.log.error(T("Windows не даёт управлять плеерами", "Windows does not let programs control the players"))
+
     def run(self) -> None:
+        self.look_for_old_version(time.monotonic())
+        self.look_at_players()
         while not self.stopping:
             try:
                 self.session()

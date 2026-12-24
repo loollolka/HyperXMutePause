@@ -38,6 +38,16 @@ class Player:
         self.dry_run = dry_run  # look at the players, but send them nothing
         self.api = api
 
+    def look(self) -> list[str]:
+        """The players that Windows shows now, for the log. Changes nothing. Also loads the media library
+        ahead of time, so that the first press does not have to wait for it."""
+        Manager, _, _ = self.api()
+        found = []
+        for session in self._wait(Manager.request_async(), time.monotonic() + TIMEOUT_S).get_sessions():
+            status = session.get_playback_info().playback_status
+            found.append(f"{session.source_app_user_model_id} {getattr(status, 'name', status)}")
+        return found
+
     def pause_playing(self) -> Outcome:
         """Pauses everything that is playing."""
         return self._guard(self._pause)

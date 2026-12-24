@@ -36,11 +36,10 @@ def read_options(arguments: list[str]) -> dict[str, str]:
 
 
 class App:
-    def __init__(self, folder: Path, name: str, options: dict[str, str], autostart: Autostart) -> None:
+    def __init__(self, folder: Path, name: str, options: dict[str, str], saved: settings.Settings, autostart: Autostart) -> None:
         self.log = Log(folder / "log.txt")
         self.settings_file = folder / "settings.json"
-        self.settings = settings.load(self.settings_file)
-        set_language(options.get("lang") or self.settings.language)
+        self.settings = saved
         self.dry_run = "dry-run" in options
         self.autostart = autostart
         self.old = OldVersion()
@@ -179,7 +178,10 @@ def main(arguments: list[str] | None = None) -> int:
         autostart.set(options["autostart"] == "on")
         return 0
 
-    if not all(importlib.util.find_spec(library) for library in ("hid", "winrt")):  # only possible with the source code
+    saved = settings.load(folder / "settings.json")
+    set_language(options.get("lang") or saved.language)
+    from_source = not getattr(sys, "frozen", False)
+    if from_source and not all(importlib.util.find_spec(library) for library in ("hid", "winrt")):
         user32.MessageBoxW(None, T("Не хватает библиотек. Запусти install.bat.", "The libraries are missing. Run install.bat."), NAME, WARNING)
         return 1
     single = SingleInstance(name)
@@ -190,7 +192,7 @@ def main(arguments: list[str] | None = None) -> int:
 
     shell32.SetCurrentProcessExplicitAppUserModelID(name)  # not grouped with other Python programs
     ctypes.windll.ole32.CoInitializeEx(None, 2)
-    app = App(folder, name, options, autostart)
+    app = App(folder, name, options, saved, autostart)
     threading.excepthook = lambda failure: app.log(f"thread stopped: {failure.exc_type.__name__}: {failure.exc_value}")
     if "tray" not in options:
         app.window.show()

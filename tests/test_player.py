@@ -114,6 +114,13 @@ class Pause(unittest.TestCase):
         self.assertEqual(session.commands, [])
 
 
+class Look(unittest.TestCase):
+    def test_changes_nothing(self):
+        a, b = Session("MSEdge", Playback.PLAYING), Session("Spotify.exe", Playback.PAUSED)
+        self.assertEqual(Player(Log(), api=media(a, b)).look(), ["MSEdge PLAYING", "Spotify.exe PAUSED"])
+        self.assertEqual(a.commands + b.commands, [])
+
+
 class Resume(unittest.TestCase):
     def resume(self, session, dry_run=False):
         return Player(Log(), dry_run, media(current=session)).resume_current()

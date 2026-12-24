@@ -1,6 +1,7 @@
 import threading
 import time
 import unittest
+import unittest.mock
 
 from mutepause import headset, player, view, worker
 from mutepause.lang import set_language
@@ -66,6 +67,12 @@ class Old:
 
 class Media:
     commands = 0
+    broken = False
+
+    def look(self):
+        if self.broken:
+            raise OSError("class not registered")
+        return ["MSEdge PAUSED"]
 
     def pause_playing(self):
         self.commands += 1
@@ -154,6 +161,17 @@ class TheThread(unittest.TestCase):
         device.send(MUTED)
         self.until(lambda: thread.state.press)
         self.assertEqual((self.media.commands, device.questions), (0, 0))
+
+    def test_players_are_listed_at_the_start(self):
+        thread = self.start(Devices(Device()))
+        self.until(lambda: thread.state.receiver)
+        self.assertIn("players now: MSEdge PAUSED", self.log)
+
+    def test_works_on_without_the_media_api(self):
+        with unittest.mock.patch.object(Media, "broken", True):
+            thread = self.start(Devices(Device()))
+            self.until(lambda: thread.state.connected)
+        self.assertTrue(any("does not let programs" in line for line in self.log), self.log)
 
     def test_stops_quickly(self):
         for devices in (Devices(), Devices(Device())):
