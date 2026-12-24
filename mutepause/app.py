@@ -164,6 +164,7 @@ def show_running_copy(name: str) -> None:
 
 def main(arguments: list[str] | None = None) -> int:
     options = read_options(sys.argv[1:] if arguments is None else arguments)
+    system.keep_dlls_private()
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # sharp on every monitor
     if "shots" in options:
         from .shots import make

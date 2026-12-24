@@ -517,9 +517,8 @@ class Window:
         return 0
 
     def on_end_session(self, _, ending, __) -> int:
-        if ending:
-            self.tray.remove()
-            self.app.stop()
+        if ending:  # Windows shuts down: leave at once, the .exe still has to delete its temporary folder
+            self.app.quit()
         return 0
 
     def on_destroy(self, *_) -> int:

@@ -23,6 +23,7 @@ ntdll = ctypes.WinDLL("ntdll")
 kernel32.CreateMutexW.restype = w.HANDLE
 kernel32.CreateMutexW.argtypes = [w.LPCVOID, w.BOOL, w.LPCWSTR]
 kernel32.CloseHandle.argtypes = [w.HANDLE]
+kernel32.SetDllDirectoryW.argtypes = [w.LPCWSTR]
 kernel32.LocalFree.argtypes = [ctypes.c_void_p]
 kernel32.CreateToolhelp32Snapshot.restype = w.HANDLE
 kernel32.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
@@ -39,6 +40,15 @@ ntdll.NtQueryInformationProcess.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_voi
 
 
 # --- folders and the command line ---------------------------------------------
+
+def keep_dlls_private() -> None:
+    """The .exe unpacks itself into a temporary folder, and programs that it starts would look for DLLs there too.
+    One that keeps such a file open, for example a text editor with the log, would not let the folder be deleted."""
+    folder = getattr(sys, "_MEIPASS", None)
+    if folder:
+        os.add_dll_directory(folder)  # only for this program
+        kernel32.SetDllDirectoryW(None)
+
 
 def data_folder() -> Path:
     return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / NAME
